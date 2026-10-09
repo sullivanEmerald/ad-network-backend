@@ -4,8 +4,8 @@ import { HydratedDocument, Types } from 'mongoose';
 export type ZoneDocument = HydratedDocument<Zone>;
 
 export enum ZoneStatus {
-    ACTIVE = 'ACTIVE',
-    INACTIVE = 'INACTIVE',
+    ENABLED = 'enabled',
+    DISABLED = 'disabled',
 }
 
 export enum LinkingMode {
@@ -97,7 +97,7 @@ export class Zone {
     @Prop({
         type: String,
         enum: ZoneStatus,
-        default: ZoneStatus.ACTIVE,
+        default: ZoneStatus.ENABLED,
         index: true,
     })
     status!: ZoneStatus;

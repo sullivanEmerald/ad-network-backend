@@ -334,7 +334,7 @@ export class CampaignsService {
         const zones = await this.zoneModel
             .find({
                 _id: { $nin: linkedZoneIds },
-                status: ZoneStatus.ACTIVE,
+                status: ZoneStatus.ENABLED,
                 linkingMode: LinkingMode.automatic,
                 $or: sizePairs,
             })

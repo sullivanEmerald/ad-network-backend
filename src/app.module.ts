@@ -10,6 +10,7 @@ import { ReviveModule } from './revive/revive.module';
 import { CreativeModule } from './creative/creative.module';
 import { PublishersModule } from './publishers/publishers.module';
 import { ZoneModule } from './zone/zone.module';
+import { AdsModule } from './ads/ads.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { ZoneModule } from './zone/zone.module';
     CreativeModule,
     PublishersModule,
     ZoneModule,
+    AdsModule,
   ],
 })
 export class AppModule { }

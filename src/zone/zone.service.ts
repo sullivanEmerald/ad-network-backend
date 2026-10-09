@@ -123,7 +123,6 @@ export class ZoneService {
             linkingMode: dto.mode,
             comments: dto.comments,
             reviveZoneId: reviveZoneId,
-            status: ZoneStatus.ACTIVE,
         });
 
         return {

@@ -63,9 +63,6 @@ export class TargetingService {
                 zone.reviveZoneId,
                 LinkInitiator.SYSTEM,
             );
-
-            zone.status = ZoneStatus.ACTIVE;
-            await zone.save();
             return { linked: 1, failed: 0 };
         }
 
@@ -80,7 +77,7 @@ export class TargetingService {
 
         const matchingZones = await this.zoneModel.find({
             linkingMode: LinkingMode.automatic,
-            status: { $ne: ZoneStatus.ACTIVE },
+            status: { $ne: ZoneStatus.DISABLED },
             $or: sizePairs.map(({ width, height }) => ({ width, height })),
         });
 
@@ -100,8 +97,6 @@ export class TargetingService {
                     zone.reviveZoneId,
                     LinkInitiator.SYSTEM,
                 );
-                zone.status = ZoneStatus.ACTIVE;
-                await zone.save();
                 linked++;
             } catch (error) {
                 failed++;
