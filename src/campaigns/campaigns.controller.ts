@@ -68,7 +68,6 @@ export class CampaignsController {
         return this.campaignsService.storeCampaign(campaignId)
     }
 
-
     @Get(':campaignId/eligible-zones')
     async getEligibleZones(@Param('campaignId') campaignId: string) {
         const zones = await this.campaignsService.getEligibleZones(campaignId)

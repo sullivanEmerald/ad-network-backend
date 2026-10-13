@@ -1,9 +1,15 @@
 import { Module } from '@nestjs/common';
 import { AdsController } from './ads.controller';
-import { AdsService } from './ads.service';
+import { AdsPlacementService } from './ads.service';
+import { MongooseModule } from '@nestjs/mongoose';
+import { ZoneModule } from '../zone/zone.module';
+import { ZoneSchema, Zone } from '../zone/schema/zone.schema';
 
 @Module({
   controllers: [AdsController],
-  providers: [AdsService]
+  imports: [
+    MongooseModule.forFeature([{ name: Zone.name, schema: ZoneSchema }]),
+  ],
+  providers: [AdsPlacementService]
 })
-export class AdsModule {}
+export class AdsModule { }

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { ReviveService } from '../revive/revive.service';
@@ -42,13 +42,16 @@ export class TargetingService {
             return { linked: 0, failed: 0 };
         }
 
-        if (zoneId) {
-            if (!Types.ObjectId.isValid(zoneId)) {
-                this.logger.warn(`Invalid zone id provided for campaign ${campaignMongoId}: ${zoneId}`);
-                return { linked: 0, failed: 0 };
+        const normalizedZoneId = typeof zoneId === 'string' ? zoneId.trim() : '';
+        const automaticSelection =
+            !normalizedZoneId || ['null', 'undefined', 'auto'].includes(normalizedZoneId.toLowerCase());
+
+        if (!automaticSelection) {
+            if (!/^[a-f\d]{24}$/i.test(normalizedZoneId)) {
+                throw new BadRequestException('Invalid zone ID. Select a valid zone or use automatic linking.');
             }
 
-            const zoneMongoId = new Types.ObjectId(zoneId);
+            const zoneMongoId = new Types.ObjectId(normalizedZoneId);
             const zone = await this.zoneModel.findById(zoneMongoId);
 
             if (!zone) {
@@ -80,6 +83,8 @@ export class TargetingService {
             status: { $ne: ZoneStatus.DISABLED },
             $or: sizePairs.map(({ width, height }) => ({ width, height })),
         });
+
+        console.log(`Found ${matchingZones.length} matching zones for campaign ${campaignMongoId}`);
 
         if (matchingZones.length === 0) {
             return { linked: 0, failed: 0 };

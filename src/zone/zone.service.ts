@@ -61,6 +61,7 @@ export class ZoneService {
 
         const zones = await this.zoneModel
             .find({ publisherId: new Types.ObjectId(publisherId) })
+            .sort({ createdAt: -1 })
             .lean();
 
         return Promise.all(zones.map(async (zone) => ({

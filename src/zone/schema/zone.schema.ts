@@ -64,7 +64,7 @@ export class Zone {
      */
     @Prop({
         required: true,
-        min: 1,
+        min: -1,
     })
     width!: number;
 
@@ -73,7 +73,7 @@ export class Zone {
      */
     @Prop({
         required: true,
-        min: 1,
+        min: -1,
     })
     height!: number;
 
