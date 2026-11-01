@@ -10,6 +10,7 @@ import {
     LinkStatus,
 } from './schemas/campaign-zone.link';
 import { Campaign, CampaignDocument, CampaignStatus } from './schemas/campaign.schema';
+import { uniqueSizePairs, zoneSizeConditions } from "../zone/utils/zone-size.utils"
 
 
 @Injectable()
@@ -69,19 +70,12 @@ export class TargetingService {
             return { linked: 1, failed: 0 };
         }
 
-        const sizePairs = [
-            ...new Map(
-                creatives.map((creative) => [
-                    `${creative.width}x${creative.height}`,
-                    { width: creative.width, height: creative.height },
-                ]),
-            ).values(),
-        ];
+        const sizePairs = uniqueSizePairs(creatives);
 
         const matchingZones = await this.zoneModel.find({
             linkingMode: LinkingMode.automatic,
             status: { $ne: ZoneStatus.DISABLED },
-            $or: sizePairs.map(({ width, height }) => ({ width, height })),
+            $or: zoneSizeConditions(sizePairs),
         });
 
         console.log(`Found ${matchingZones.length} matching zones for campaign ${campaignMongoId}`);

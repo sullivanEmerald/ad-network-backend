@@ -38,8 +38,8 @@ export class AdsPlacementService {
         const zone = await this.zoneModel
             .findOne({
                 publisherId: new Types.ObjectId(new Types.ObjectId(userId)),
-                width: 201,
-                height: 251,
+                width: -1,
+                height: -1,
             })
             .select({
                 publisherId: 1,
@@ -102,6 +102,15 @@ export class AdsPlacementService {
             );
         }
 
+        // A wildcard zone has no size of its own, so tell the app what shape to draw the slot in.
+        const flexible = !(zone.width > 0) || !(zone.height > 0);
+        const frameWidth = Number(this.configService.get('FEED_AD_FRAME_WIDTH') ?? 1080);
+        const frameHeight = Number(this.configService.get('FEED_AD_FRAME_HEIGHT') ?? 1920);
+
+        if (!Number.isInteger(zone.reviveZoneId)) {
+            throw new InternalServerErrorException('Feed zone has no valid Revive zone ID');
+        }
+
         return {
             placement: 'feed',
             enabled: true,
@@ -109,8 +118,8 @@ export class AdsPlacementService {
             zoneId: zone.reviveZoneId,
             deliveryId,
             asyncScriptUrl,
-            width: zone.width,
-            height: zone.height,
+            width: flexible ? frameWidth : zone.width,
+            height: flexible ? frameHeight : zone.height,
         };
     }
 }

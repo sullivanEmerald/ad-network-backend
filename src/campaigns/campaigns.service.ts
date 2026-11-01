@@ -100,7 +100,9 @@ export class CampaignsService {
             .lean()
             .exec();
 
-        return campaigns.map((campaign) => this.transformCampaign(campaign));
+        return Promise.all(
+            campaigns.map((campaign) => this.transformCampaign(campaign)),
+        );
     }
 
     async getCampaignById(id: string, userId: string) {
@@ -143,17 +145,32 @@ export class CampaignsService {
         };
     }
 
-    private transformCampaign(campaign: CampaignDocument | Record<string, any>) {
+    private async transformCampaign(campaign: CampaignDocument | Record<string, any>) {
         const { _id, ...campaignData } = campaign as any;
+
+        const now = Date.now();
+        const isRunning =
+            new Date(campaignData.startDate).getTime() <= now &&
+            (!campaignData.endDate ||
+                new Date(campaignData.endDate).getTime() >= now);
+        const isCompleted = new Date(campaignData.endDate) &&
+            new Date(campaignData.endDate).getTime() < now
 
         return {
             campaignName: campaignData.campaignName,
             startDate: campaignData.startDate,
             endDate: campaignData.endDate,
             status: campaignData.status,
+            statistics: isRunning || isCompleted
+                ? await this.reviveService.getCampaignStatistics(
+                    campaignData.reviveCampaignId,
+                    campaignData.startDate,
+                    campaignData.endDate || new Date(),
+                )
+                : null,
             isScheduled: new Date(campaignData.startDate).getTime() > Date.now(),
-            isRunning: new Date(campaignData.startDate).getTime() <= Date.now() && (!campaignData.endDate || new Date(campaignData.endDate).getTime() >= Date.now()),
-            isCompleted: campaignData.endDate && new Date(campaignData.endDate).getTime() < Date.now(),
+            isRunning,
+            isCompleted,
             id: _id.toString(),
         };
     }

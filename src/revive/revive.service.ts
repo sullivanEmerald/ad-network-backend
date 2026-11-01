@@ -107,6 +107,40 @@ export class ReviveService implements OnModuleInit {
         }
     }
 
+    // GET CAMPAIGNS STATISTICS
+
+    async getCampaignStatistics(campaignId: number, startDate: Date, endDate: Date): Promise<any> {
+        const sessionId = await this.ensureSession();
+
+        try {
+            const rows = await this.callApi<any>(REVIVE_CAMPAIGN_METHODS.GET_CAMPAIGN_BANNER_STATISTICS, [
+                sessionId,
+                campaignId,
+                startDate,
+                endDate,
+            ]);
+            const totals = rows.reduce(
+                (acc: { impressions: number; clicks: number }, row: any) => ({
+                    impressions: acc.impressions + Number(row.impressions ?? 0),
+                    clicks: acc.clicks + Number(row.clicks ?? 0),
+                }),
+                {
+                    impressions: 0,
+                    clicks: 0,
+                },
+            );
+
+            return {
+                impressions: totals.impressions,
+                clicks: totals.clicks,
+                crt: totals.impressions > 0 ? (totals.clicks / totals.impressions) * 100 : 0
+            };
+        } catch (error) {
+            console.log(error)
+            throw new BadRequestException('Failed to retrieve campaign statistics')
+        }
+    }
+
     // Banners
     async addBanner(dto: {
         campaignId: number;
