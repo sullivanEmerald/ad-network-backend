@@ -11,6 +11,7 @@ import {
 } from './schemas/campaign-zone.link';
 import { Campaign, CampaignDocument, CampaignStatus } from './schemas/campaign.schema';
 import { uniqueSizePairs, zoneSizeConditions } from "../zone/utils/zone-size.utils"
+import { ConfigService } from '@nestjs/config';
 
 
 @Injectable()
@@ -27,86 +28,55 @@ export class TargetingService {
         @InjectModel(Creative.name)
         private readonly creativeModel: Model<CreativeDocument>,
         private readonly reviveService: ReviveService,
+        private readonly configService: ConfigService,
     ) { }
 
     async applyAutomaticLinking(
         campaignMongoId: Types.ObjectId,
         reviveCampaignId: number,
         zoneId: string | null,
-    ): Promise<{ linked: number; failed: number }> {
-        const creatives = await this.creativeModel
-            .find({ campaignId: campaignMongoId })
-            .lean();
+        creativeType: string | undefined
+    ): Promise<{ success: boolean; message: string }> {
+        try {
 
-        if (creatives.length === 0) {
-            this.logger.warn(`No creatives found for campaign ${campaignMongoId}`);
-            return { linked: 0, failed: 0 };
-        }
+            let zoneId: number | null = null;
 
-        const normalizedZoneId = typeof zoneId === 'string' ? zoneId.trim() : '';
-        const automaticSelection =
-            !normalizedZoneId || ['null', 'undefined', 'auto'].includes(normalizedZoneId.toLowerCase());
+            if (creativeType === 'IMAGE') {
+                const zone = await this.zoneModel.findOne({
+                    type: 0,
+                }).lean();
 
-        if (!automaticSelection) {
-            if (!/^[a-f\d]{24}$/i.test(normalizedZoneId)) {
-                throw new BadRequestException('Invalid zone ID. Select a valid zone or use automatic linking.');
+                if (!zone) {
+                    throw new BadRequestException('Zone not found');
+                }
+                zoneId = zone?.reviveZoneId || null;
+
+            } else {
+                zoneId = Number(this.configService.get<string>('REVIVE_INFEED_ZONE_ID'));
             }
 
-            const zoneMongoId = new Types.ObjectId(normalizedZoneId);
-            const zone = await this.zoneModel.findById(zoneMongoId);
 
-            if (!zone) {
-                this.logger.warn(`Zone ${zoneId} not found for campaign ${campaignMongoId}`);
-                return { linked: 0, failed: 0 };
+            if (!zoneId) {
+                throw new BadRequestException('REVIVE_INFEED_ZONE_ID is not configured');
             }
 
-            await this.linkOne(
-                campaignMongoId,
-                zoneMongoId,
-                reviveCampaignId,
-                zone.reviveZoneId,
-                LinkInitiator.SYSTEM,
-            );
-            return { linked: 1, failed: 0 };
-        }
+            console.log("zone id that being send it this", zoneId)
 
-        const sizePairs = uniqueSizePairs(creatives);
+            const linkCampaign = await this.reviveService.linkCampaignToZone(zoneId, campaignMongoId);
 
-        const matchingZones = await this.zoneModel.find({
-            linkingMode: LinkingMode.automatic,
-            status: { $ne: ZoneStatus.DISABLED },
-            $or: zoneSizeConditions(sizePairs),
-        });
+            console.log("link campaign result", linkCampaign)
 
-        console.log(`Found ${matchingZones.length} matching zones for campaign ${campaignMongoId}`);
-
-        if (matchingZones.length === 0) {
-            return { linked: 0, failed: 0 };
-        }
-
-        let linked = 0;
-        let failed = 0;
-
-        for (const zone of matchingZones) {
-            try {
-                await this.linkOne(
-                    campaignMongoId,
-                    zone._id as Types.ObjectId,
-                    reviveCampaignId,
-                    zone.reviveZoneId,
-                    LinkInitiator.SYSTEM,
-                );
-                linked++;
-            } catch (error) {
-                failed++;
-                this.logger.error(
-                    `Failed to link campaign ${campaignMongoId} to zone ${zone._id}`,
-                    error,
-                );
+            return {
+                success: true,
+                message: `Campaign has been successfully been linked to our inline video zone.`,
             }
+
+        } catch (error: any) {
+            this.logger.error(`Error applying automatic linking for campaign ${error.message}`);
+            throw new BadRequestException(`Error applying automatic linking for campaign: ${error.message}`);
         }
 
-        return { linked, failed };
+
     }
 
     async linkOne(
@@ -116,7 +86,7 @@ export class TargetingService {
         reviveZoneId: number,
         initiatedBy: LinkInitiator,
     ): Promise<void> {
-        await this.reviveService.linkCampaignToZone(reviveZoneId, reviveCampaignId);
+        await this.reviveService.linkCampaignToZone(reviveZoneId, campaignMongoId);
 
         await this.linkModel.findOneAndUpdate(
             { campaignId: campaignMongoId, zoneId: zoneMongoId },

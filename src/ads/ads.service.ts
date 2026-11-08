@@ -2,10 +2,15 @@ import {
     Injectable,
     InternalServerErrorException,
     NotFoundException,
+    Logger
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import { VastParserService } from './vast-parse.service';
+import { FeedAdDto } from './dto/feed-ad.dto';
+import { HttpService } from '@nestjs/axios';
+import { firstValueFrom } from 'rxjs';
 
 import {
     Zone,
@@ -26,10 +31,13 @@ export interface FeedPlacementConfig {
 
 @Injectable()
 export class AdsPlacementService {
+    private readonly logger = new Logger(AdsPlacementService.name);
     constructor(
         @InjectModel(Zone.name)
         private readonly zoneModel: Model<ZoneDocument>,
         private readonly configService: ConfigService,
+        private readonly vastParserService: VastParserService,
+        private readonly httpService: HttpService,
     ) { }
 
     async getFeedPlacement(userId: string): Promise<FeedPlacementConfig> {
@@ -121,5 +129,39 @@ export class AdsPlacementService {
             width: flexible ? frameWidth : zone.width,
             height: flexible ? frameHeight : zone.height,
         };
+    }
+
+
+    async getNextInFeedAd(): Promise<FeedAdDto | null> {
+        const vastUrl = this.configService.get<string>('REVIVE_INFEED_VAST_URL');
+        if (!vastUrl) {
+            this.logger.warn('REVIVE_INFEED_VAST_URL not configured');
+            return null;
+        }
+
+        try {
+            const url = vastUrl.includes('?')
+                ? `${vastUrl}&r=${Date.now()}`
+                : `${vastUrl}?r=${Date.now()}`;
+
+            const response = await firstValueFrom(
+                this.httpService.get(url, {
+                    timeout: 3000,
+                    responseType: 'text',
+                    headers: { 'User-Agent': 'CustexAdServer/1.0' },
+                }),
+            );
+
+            const ad = this.vastParserService.parse(response.data);
+            if (!ad) {
+                this.logger.debug('No fill from Revive');
+                return null;
+            }
+
+            return ad;
+        } catch (error: any) {
+            this.logger.error('Failed to fetch VAST', error?.message || error);
+            return null;
+        }
     }
 }

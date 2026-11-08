@@ -130,6 +130,8 @@ export class CampaignsService {
             throw new NotFoundException('Campaign not found');
         }
 
+        console.log("campaign summary", campaign)
+
         const banners = await this.creativeModel
             .findOne({ campaignId: campaign._id })
             .lean()
@@ -140,7 +142,13 @@ export class CampaignsService {
         }
 
         return {
-            campaign: this.transformCampaign(campaign),
+            campaign: {
+                id: campaign._id.toString(),
+                campaignName: campaign.campaignName,
+                startDate: campaign.startDate,
+                endDate: campaign.endDate,
+                status: campaign.status,
+            },
             banners: this.transformBanner(banners)
         };
     }
@@ -256,52 +264,45 @@ export class CampaignsService {
 
     async finalLaunch(campaignId: string, zoneId: string | null) {
         const newCampaignId = new Types.ObjectId(campaignId)
-        const campaign = await this.campaignModel.findById(newCampaignId);
-        if (!campaign) {
-            throw new NotFoundException('Campaign not found');
-        }
+        try {
+            const campaign = await this.campaignModel.findById(newCampaignId);
+            if (!campaign) {
+                throw new NotFoundException('Campaign not found');
+            }
 
-        if (!campaign.reviveCampaignId) {
-            throw new BadRequestException(
-                'Campaign has not been synchronized with Revive',
+            if (!campaign.reviveCampaignId) {
+                throw new BadRequestException(
+                    'Campaign has not been synchronized with Revive',
+                );
+            }
+
+            const campaignCreatives = await this.creativeService.getSingleCreativeByCampaignId(campaignId);
+
+            const linkCampaignToZoneResult = await this.targetingService.applyAutomaticLinking(
+                campaign._id as Types.ObjectId,
+                campaign.reviveCampaignId,
+                zoneId,
+                campaignCreatives?.type
             );
-        }
 
-        const creativeCount = await this.creativeModel.countDocuments({
-            campaignId: campaign._id,
-        });
+            const { success, message } = linkCampaignToZoneResult;
 
-        if (creativeCount === 0) {
-            throw new BadRequestException(
-                'Campaign needs at least one banner before it can launch',
-            );
-        }
-
-        const { linked, failed } = await this.targetingService.applyAutomaticLinking(
-            campaign._id as Types.ObjectId,
-            campaign.reviveCampaignId,
-            zoneId
-        );
-
-        if (linked === 0 && failed === 0) {
-            campaign.status = CampaignStatus.QUEUED;
+            if (!success) {
+                console.error('Error during final launch:', message);
+                throw new BadRequestException(message);
+            }
+            campaign.status = CampaignStatus.ACTIVE;
             await campaign.save();
 
             return {
                 status: campaign.status,
-                zonesLinked: linked,
-                zonesFailed: failed,
+                message,
+                success
             };
+        } catch (error) {
+            console.error('Error during final launch:', error);
+            throw new BadRequestException('Failed to launch campaign');
         }
-
-        campaign.status = CampaignStatus.ASSIGNED;
-        await campaign.save();
-
-        return {
-            status: campaign.status,
-            zonesLinked: linked,
-            zonesFailed: failed,
-        };
     }
 
     async storeCampaign(campaignId: string) {

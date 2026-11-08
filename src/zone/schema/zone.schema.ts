@@ -46,9 +46,9 @@ export class Zone {
      */
     @Prop({
         required: true,
-        trim: true,
+        index: true,
     })
-    type!: string;
+    type!: number;
 
 
     @Prop({

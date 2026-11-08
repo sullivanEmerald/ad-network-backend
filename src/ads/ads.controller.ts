@@ -17,4 +17,17 @@ export class AdsController {
         console.log("user", user)
         return this.adsPlacementService.getFeedPlacement(user.userId);
     }
+
+    @Get('next')
+    async getNextAd() {
+        const ad = await this.adsPlacementService.getNextInFeedAd();
+
+        console.log("next ad", ad)
+
+        if (!ad) {
+            return { type: 'empty' };
+        }
+
+        return ad;
+    }
 }

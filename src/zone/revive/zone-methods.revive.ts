@@ -1,5 +1,5 @@
 export const REVIVE_ZONE_METHODS = {
-    ADD: 'ox.addZone',
+    ADD_ZONE: 'ox.addZone',
     MODIFY: 'ox.modifyZone',
     DELETE: 'ox.deleteZone',
     GET: 'ox.getZone',

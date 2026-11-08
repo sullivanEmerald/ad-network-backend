@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ReviveModule } from '../revive/revive.module';
 import { UsersModule } from '../users/users.module';
@@ -23,7 +23,7 @@ import { LinkedBanner, LinkedBannerSchema } from '../creative/schema/linked-bann
       { name: LinkedBanner.name, schema: LinkedBannerSchema },
       { name: CampaignZoneLink.name, schema: CampaignZoneLinkSchema },
     ]),
-    ReviveModule,
+    forwardRef(() => ReviveModule),
     UsersModule,
   ],
   controllers: [ZoneController],

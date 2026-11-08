@@ -7,14 +7,23 @@ import { REVIVE_CREATIVE_METHODS } from '../creative/methods/creative-methods.re
 import { REVIVE_PUBLISHER_METHODS } from '../publishers/revive/publishers-method.revive';
 import { REVIVE_AGENCY_METHODS } from './enums/agency.enums';
 import { REVIVE_ZONE_METHODS } from '../zone/revive/zone-methods.revive';
+import { Types } from 'mongoose';
+import { Creative, CreativeDocument } from '../creative/schema/creative.schema';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
 
 @Injectable()
 export class ReviveService implements OnModuleInit {
     private readonly logger = new Logger(ReviveService.name);
     private client!: xmlrpc.Client;
     private sessionId: string | null = null;
+    // Replace 'any' with the actual type for your Creative model
 
-    constructor(private readonly configService: ConfigService) { }
+    constructor(
+        private readonly configService: ConfigService,
+        @InjectModel(Creative.name)
+        private readonly creativeModel: Model<CreativeDocument>,
+    ) { }
 
     onModuleInit() {
         this.client = xmlrpc.createClient({
@@ -148,13 +157,11 @@ export class ReviveService implements OnModuleInit {
         imageFilename: string;
         imageContent: Buffer;
         destinationUrl: string;
+        imageUrl?: string;
         width: number,
         height: number
     }) {
         const sessionId = await this.ensureSession();
-
-        console.log('imageContent length:', dto.imageContent?.length, 'isBuffer:', Buffer.isBuffer(dto.imageContent));
-
         try {
             const bannerId = await this.callApi<number>(
                 REVIVE_CREATIVE_METHODS.ADD_BANNER,
@@ -163,8 +170,8 @@ export class ReviveService implements OnModuleInit {
                     {
                         campaignId: dto.campaignId,
                         bannerName: dto.bannerName,
-                        aImage: { filename: dto.imageFilename, content: dto.imageContent, },
-                        storageType: 'web',
+                        imageURL: dto.imageUrl,
+                        storageType: 'url',
                         url: dto.destinationUrl,
                         weight: 1,
                         width: dto.width,
@@ -182,6 +189,33 @@ export class ReviveService implements OnModuleInit {
             throw new BadRequestException(
                 'Banner not successfully created',
             );
+        }
+    }
+
+    async addInlineVideoBanner(dto: {
+        campaignId: number;
+        bannerName: string;
+        videoUrl: string;
+        destinationUrl: string;
+        duration: number;
+    }): Promise<number> {
+        const sessionId = await this.ensureSession();
+
+        try {
+            return await this.callApi<number>(REVIVE_CREATIVE_METHODS.ADD_INLINE_VIDEO_BANNER, [
+                sessionId,
+                {
+                    campaignId: dto.campaignId,
+                    bannerName: dto.bannerName,
+                    videoUrl: dto.videoUrl,
+                    destinationUrl: dto.destinationUrl,
+                    duration: dto.duration,
+                    videoType: 'mp4',
+                },
+            ]);
+        } catch (error) {
+            this.logger.error('Failed to create Revive inline video banner', error);
+            throw new BadRequestException('Inline video creative could not be created in Revive');
         }
     }
 
@@ -269,15 +303,15 @@ export class ReviveService implements OnModuleInit {
         try {
 
             zoneId = await this.callApi<number>(
-                REVIVE_ZONE_METHODS.ADD,
+                REVIVE_ZONE_METHODS.ADD_ZONE,
                 [
                     sessionId,
                     {
                         publisherId: dto.publisherId,
                         zoneName: dto.zoneName,
-                        type: dto.type,
-                        width: dto.width,
-                        height: dto.height,
+                        type: Number(dto.type),
+                        width: dto.width ?? 0,
+                        height: dto.height ?? 0,
                         comments: dto.comments ?? '',
                     },
                 ],
@@ -286,9 +320,10 @@ export class ReviveService implements OnModuleInit {
             return zoneId;
         } catch (error) {
             this.logger.error(
-                `Failed to configure zone for publisher ${dto.publisherId}`,
+                `Failed to create zone in Revive`,
                 error,
             );
+            console.log(error)
             throw error;
         }
     }
@@ -402,23 +437,75 @@ export class ReviveService implements OnModuleInit {
 
     // LINKING CAMPAIGN TO BANNERS
 
-    async linkCampaignToZone(zoneId: number, campaignId: number): Promise<boolean> {
+    async linkCampaignToZone(zoneId: number, campaignMongoId: Types.ObjectId): Promise<boolean> {
+
+
+        const creatives = await this.creativeModel
+            .find({
+                campaignId: campaignMongoId,
+                reviveBannerId: { $exists: true, $ne: null }
+            })
+            .lean();
+
+        if (!creatives.length) {
+            throw new BadRequestException('No creatives found for the campaign. Cannot be assigned to zones.');
+        }
+
         const sessionId = await this.ensureSession();
 
-        console.log("campaign zone and campaign Id", zoneId, campaignId)
-
         try {
-            return await this.callApi<boolean>(
-                REVIVE_CAMPAIGN_METHODS.LINK_CAMPAIGN,
-                [sessionId, zoneId, campaignId],
-            );
+            for (const creative of creatives) {
+                await this.callApi<boolean>(
+                    REVIVE_BANNER_METHODS.LINK_BANNER,
+                    [sessionId, zoneId, creative.reviveBannerId],
+                );
+            }
+            return true;
         } catch (error) {
             this.logger.error(
-                `Failed to link campaign ${campaignId} to zone ${zoneId}`,
+                `Failed to link campaign  to zone ${zoneId}`,
                 error,
             );
             throw error;
         }
+    }
+
+    async debugGetZone(zoneId: number) {
+        const sessionId = await this.ensureSession();
+
+        try {
+            const zone = await this.callApi<unknown>(
+                'ox.getZone',
+                [
+                    sessionId,
+                    zoneId,
+                ]
+            );
+
+            console.log('=== ZONE FOUND ===');
+            console.log(zone);
+            return zone;
+        } catch (error: any) {
+            console.log('=== GET ZONE FAILED ===');
+            console.log(error.faultString || error.message);
+            throw error;
+        }
+    }
+
+    async debugListZones(publisherId: number) {
+        const sessionId = await this.ensureSession();
+
+        const zones = await this.callApi<unknown[]>(
+            'ox.getZoneListByPublisherId',
+            [
+                sessionId,
+                8,
+            ]
+        );
+
+        console.log('=== ZONES VISIBLE TO API ===');
+        console.log(JSON.stringify(zones, null, 2));
+        return zones;
     }
 
     async unlinkCampaignFromZone(zoneId: number, campaignId: number): Promise<boolean> {

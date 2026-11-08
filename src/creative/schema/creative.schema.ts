@@ -65,6 +65,12 @@ export class Creative {
     })
     fileName?: string;
 
+    @Prop({ trim: true })
+    assetUrl?: string;
+
+    @Prop({ trim: true })
+    videoUrl?: string;
+
     @Prop({
         trim: true,
     })
@@ -101,6 +107,16 @@ export class Creative {
         index: true,
     })
     status!: CreativeStatus;
+
+    @Prop({
+        trim: true,
+    })
+    vastUrl?: string;
+
+    @Prop({
+        trim: true,
+    })
+    cta?: string;
 }
 
 export const CreativeSchema = SchemaFactory.createForClass(Creative);

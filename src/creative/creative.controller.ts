@@ -3,19 +3,24 @@ import {
     Body,
     Controller,
     Get,
+    HttpCode,
+    HttpStatus,
     Param,
     Post,
     UploadedFile,
     UseInterceptors,
-    UseGuards
+    UseGuards,
+    UsePipes,
+    ValidationPipe,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { CreativeService } from './creative.service';
 import { CreateCreativeDto } from './dto/create-creative.dto';
 import * as creativeTypes from './types/creative.types';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { CreateInlineVideoDto } from './dto/create-inline-video.dto';
 
-UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard)
 @Controller('campaigns')
 export class CreativeController {
     constructor(
@@ -41,6 +46,24 @@ export class CreativeController {
             dto,
             file,
         );
+    }
+
+    @Post(':campaignId/inline-video')
+    @HttpCode(HttpStatus.CREATED)
+    @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
+    @UseInterceptors(
+        FileInterceptor('video', {
+            limits: { fileSize: 100 * 1024 * 1024 },
+        }),
+    )
+    async createInlineVideo(
+        @Param('campaignId') campaignId: string,
+        @Body() dto: CreateInlineVideoDto,
+        @UploadedFile() video: creativeTypes.UploadedVideoFile,
+    ) {
+        console.log("dto for uploading inline video", dto)
+        console.log("video file for uploading inline video", video)
+        return this.creativeService.createInlineVideo(campaignId, dto, video);
     }
 
     @Get(":campaignId/banners")

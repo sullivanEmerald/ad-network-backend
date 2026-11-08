@@ -47,6 +47,10 @@ export class ZoneService {
         private readonly targetingService: TargetingService
     ) { }
 
+    async isBannerZone(type: number) {
+        return await this.zoneModel.findOne({ type: type }).lean();
+    }
+
     async findByPublisherId(publisherId: string) {
         const publisher = await this.userModel
             .findOne({
@@ -83,6 +87,13 @@ export class ZoneService {
         dto: CreateZoneDto,
         publisherId: string,
     ) {
+
+        const zoneExisting = await this.zoneModel.findOne({ type: 0 })
+
+        if (zoneExisting) {
+            throw new BadRequestException('A feed zone already exists. Only one feed zone is allowed.');
+        }
+
         const publisher = await this.userModel
             .findOne({
                 _id: new Types.ObjectId(publisherId),
@@ -118,7 +129,7 @@ export class ZoneService {
         const publisherZone = await this.zoneModel.create({
             publisherId: new Types.ObjectId(publisherId),
             name: dto.name,
-            type: dto.type,
+            type: Number(dto.type),
             width: dto.width,
             height: dto.height,
             linkingMode: dto.mode,
