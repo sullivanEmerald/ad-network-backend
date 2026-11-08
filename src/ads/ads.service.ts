@@ -2,7 +2,8 @@ import {
     Injectable,
     InternalServerErrorException,
     NotFoundException,
-    Logger
+    Logger,
+    BadRequestException
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
@@ -11,6 +12,7 @@ import { VastParserService } from './vast-parse.service';
 import { FeedAdDto } from './dto/feed-ad.dto';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
+import { Creative, CreativeDocument, CreativeType } from '../creative/schema/creative.schema';
 
 import {
     Zone,
@@ -35,6 +37,7 @@ export class AdsPlacementService {
     constructor(
         @InjectModel(Zone.name)
         private readonly zoneModel: Model<ZoneDocument>,
+        @InjectModel(Creative.name) private readonly creativeModel: Model<CreativeDocument>,
         private readonly configService: ConfigService,
         private readonly vastParserService: VastParserService,
         private readonly httpService: HttpService,
@@ -133,6 +136,21 @@ export class AdsPlacementService {
 
 
     async getNextInFeedAd(): Promise<FeedAdDto | null> {
+        const preferVideo = Math.random() < 0.5;
+
+        if (preferVideo) {
+            const video = await this.fetchVideoAdFromVast();
+            if (video) return video;
+            return this.getNextImageAd();
+        }
+
+        const image = await this.getNextImageAd();
+        if (image) return image;
+        return this.fetchVideoAdFromVast();
+    }
+
+
+    private async fetchVideoAdFromVast(): Promise<FeedAdDto | null> {
         const vastUrl = this.configService.get<string>('REVIVE_INFEED_VAST_URL');
         if (!vastUrl) {
             this.logger.warn('REVIVE_INFEED_VAST_URL not configured');
@@ -154,14 +172,70 @@ export class AdsPlacementService {
 
             const ad = this.vastParserService.parse(response.data);
             if (!ad) {
-                this.logger.debug('No fill from Revive');
+                this.logger.debug('No fill from Revive VAST');
                 return null;
             }
 
-            return ad;
+            // ensure frontend can branch
+            return { ...ad, type: 'video' };
         } catch (error: any) {
             this.logger.error('Failed to fetch VAST', error?.message || error);
             return null;
         }
+    }
+
+    private async getNextImageAd(): Promise<FeedAdDto | null> {
+        const zone = await this.zoneModel.findOne({ type: 0 }).lean();
+        if (!zone) {
+            throw new BadRequestException('No zone found');
+        }
+        const creative = await this.creativeModel
+            .findOne({
+                type: CreativeType.IMAGE,
+                reviveBannerId: { $ne: null },
+                assetUrl: { $ne: null },
+            })
+            .sort({ lastServedAt: 1 })
+            .exec();
+
+        if (!creative?.assetUrl || !creative.reviveBannerId) {
+            this.logger.debug('No image creative available');
+            return null;
+        }
+
+        await this.creativeModel.updateOne(
+            { _id: creative._id },
+            { lastServedAt: new Date() },
+        );
+
+        const deliveryBase = this.configService.get<string>('REVIVE_DELIVERY_BASE');
+        if (!deliveryBase || !zone.reviveZoneId) {
+            this.logger.warn('REVIVE_DELIVERY_BASE or REVIVE_IMAGE_ZONE_ID not configured');
+            return null;
+        }
+
+        const cb = `${Date.now()}${Math.floor(Math.random() * 1e6)}`;
+
+        return {
+            type: 'image',
+            id: String(creative.reviveBannerId),
+            title: creative.name,
+            advertiserName: 'Custex',
+            imageUrl: creative.assetUrl,
+            destinationUrl: creative.destinationUrl ?? '',
+            width: creative.width ?? 0,
+            height: creative.height ?? 0,
+            tracking: {
+                impression: [
+                    `${deliveryBase}/lg.php?bannerid=${creative.reviveBannerId}&campaignid=${creative.reviveCampaignId}&zoneid=${zone.reviveZoneId}&cb=${cb}`,
+                ],
+                start: [],
+                firstQuartile: [],
+                midpoint: [],
+                thirdQuartile: [],
+                complete: [],
+                click: [],
+            },
+        };
     }
 }

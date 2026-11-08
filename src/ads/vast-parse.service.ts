@@ -62,7 +62,7 @@ export class VastParserService {
         .filter(Boolean);
 
       return {
-        type: 'ad',
+        type: 'video',
         id: String(ad.id || creative?.id || `ad_${Date.now()}`),
         title: inline.AdTitle?.['#text'] || inline.AdTitle || undefined,
         advertiserName: inline.AdSystem?.['#text'] || inline.AdSystem || undefined,
