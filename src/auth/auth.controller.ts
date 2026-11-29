@@ -20,11 +20,11 @@ export class AuthController {
     @Post("login")
     @HttpCode(200)
     async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response,) {
-        console.log('logging in', dto)
         const { accessToken, refreshToken, user } = await this.authService.login(dto);
+        console.log('logging in', user)
         this.authService.setAuthCookies(res, accessToken, refreshToken);
         return {
-            acountType: user.accountType,
+            accountType: user.accountType,
             message: 'Login successful'
         };
     }
@@ -42,6 +42,7 @@ export class AuthController {
     @Get("me")
     @UseGuards(JwtAuthGuard)
     async me(@CurrentUser() user: AuthenticatedUser) {
+        console.log('getting me', user)
         return user;
     }
 

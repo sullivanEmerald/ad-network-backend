@@ -100,6 +100,10 @@ export class CampaignsService {
             .lean()
             .exec();
 
+        console.log("campaigns", campaigns)
+
+
+
         return Promise.all(
             campaigns.map((campaign) => this.transformCampaign(campaign)),
         );
@@ -129,8 +133,6 @@ export class CampaignsService {
         if (!campaign) {
             throw new NotFoundException('Campaign not found');
         }
-
-        console.log("campaign summary", campaign)
 
         const banners = await this.creativeModel
             .findOne({ campaignId: campaign._id })
@@ -189,7 +191,7 @@ export class CampaignsService {
         return {
             name: banner.name,
             destinationUrl: banner.destinationUrl,
-            file: banner.fileName,
+            videoUrl: banner.videoUrl,
             id: _id.toString(),
         };
     }
@@ -311,7 +313,7 @@ export class CampaignsService {
         if (!campaign) {
             throw new NotFoundException('Campaign not found');
         }
-        campaign.status = CampaignStatus.STORED;
+        campaign.status = CampaignStatus.PAUSED;
         await campaign.save();
         return campaign;
     }

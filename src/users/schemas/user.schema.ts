@@ -4,6 +4,11 @@ import { HydratedDocument } from 'mongoose';
 export type UserDocument = HydratedDocument<User>;
 export type AccountType = "Advertiser" | "Publisher";
 
+export enum AccountTypeEnum {
+    Advertiser = "Advertiser",
+    Publisher = "Publisher"
+}
+
 @Schema({
     timestamps: true,
     collection: "users",

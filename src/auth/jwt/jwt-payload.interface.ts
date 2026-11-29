@@ -3,10 +3,14 @@ import { AccountType } from "../../users/schemas/user.schema";
 
 export interface JwtPayload {
     sub: string;
-    accountType: AccountType
+    accountType: AccountType,
+    email: string;
+    name: string;
 }
 
 export interface AuthenticatedUser {
     userId: string;
-    accountType: AccountType
+    accountType: AccountType,
+    name: string;
+    email: string;
 }

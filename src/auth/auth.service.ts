@@ -17,7 +17,7 @@ import { RefreshToken } from "./jwt/refresh-token.schema";
 import type { Response } from 'express';
 import type { RefreshTokenDocument } from "./jwt/refresh-token.schema";
 import { ReviveService } from "../revive/revive.service";
-import { NotFoundError } from "rxjs";
+import { AccountTypeEnum } from "../users/schemas/user.schema";
 
 const BCRYPT_ROUNDS = 12;
 
@@ -34,12 +34,18 @@ export class AuthService {
         private readonly reviveService: ReviveService
     ) { }
 
+    private userName(user: any): string {
+        return user.accountType === AccountTypeEnum.Publisher ? (user as any).publisherName : (user as any).advertiserName;
+    }
+
     async issueTokens(user: any) {
         const accessToken = this.jwtService.sign(
             {
                 sub: user._id.toString(),
                 role: user.role,
                 accountType: user.accountType,
+                email: user.email,
+                name: this.userName(user),
             },
             {
                 secret: this.configService.get('JWT_SECRET'),
@@ -127,7 +133,10 @@ export class AuthService {
                 reviveAdvertiserId: reviveId,
             });
 
-        return user;
+        return {
+            message: 'User registered successfully',
+            statusCode: 201,
+        };
     }
 
     async login(dto: LoginDto) {
@@ -136,12 +145,21 @@ export class AuthService {
         if (!user) {
             throw new UnauthorizedException('Invalid User Credentials');
         }
+        console.log('found user', user)
         const isPasswordValid = await bcrypt.compare(password, user.password);
         if (!isPasswordValid) {
             throw new UnauthorizedException('Invalid User Credentials');
         }
+
         const { accessToken, refreshToken } = await this.issueTokens(user);
-        return { accessToken, refreshToken, user: { id: user._id, accountType: user.accountType } };
+        return {
+            accessToken, refreshToken, user: {
+                id: user._id,
+                accountType: user.accountType,
+                name: this.userName(user),
+                email: user.email
+            }
+        };
     }
 
     async rotateRefreshToken(oldToken: string) {

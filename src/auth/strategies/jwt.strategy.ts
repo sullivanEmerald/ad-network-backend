@@ -28,6 +28,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         if (!payload.sub) {
             throw new UnauthorizedException("Malformed token");
         }
-        return { userId: payload.sub, accountType: payload.accountType };
+        return { userId: payload.sub, accountType: payload.accountType, name: payload.name, email: payload.email };
     }
 }

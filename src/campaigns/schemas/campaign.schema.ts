@@ -4,12 +4,9 @@ import { HydratedDocument, Types } from 'mongoose';
 export type CampaignDocument = HydratedDocument<Campaign>;
 
 export enum CampaignStatus {
-    CREATED = 'created',
-    PENDING = 'pending',
-    STORED = 'stored',
     ACTIVE = "active",
-    QUEUED = "queued",
-    ASSIGNED = "assigned",
+    PAUSED = "paused",
+    CREATED = "created",
     COMPLETED = "completed",
 }
 
@@ -52,7 +49,7 @@ export class Campaign {
         type: String,
         enum: Object.values(CampaignStatus),
         required: true,
-        default: CampaignStatus.CREATED
+        default: CampaignStatus.ACTIVE,
     })
     status!: CampaignStatus;
     @Prop({

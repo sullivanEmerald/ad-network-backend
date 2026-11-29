@@ -151,7 +151,7 @@ export class TargetingService {
         const campaigns = await this.campaignModel.find({
             _id: { $in: eligibleIds },
             status: {
-                $in: [CampaignStatus.ACTIVE, CampaignStatus.ASSIGNED, CampaignStatus.QUEUED],
+                $in: [CampaignStatus.ACTIVE, CampaignStatus.PAUSED],
             },
         }).populate('advertiser', 'advertiserName advertiserEmail').lean();
 

@@ -37,20 +37,6 @@ export class CampaignsController {
         return this.campaignsService.getCampaignById(id, user.userId);
     }
 
-    // @Post('drafts')
-    // async saveDraft(@Body() dto: Partial<Campaign>, @CurrentUser() user: any) {
-    //     console.log("draft dto", dto)
-    //     const campaign = await this.campaignsService.createDraft(dto, user.userId);
-    //     return campaign;
-    // }
-
-    // @Get('drafts')
-    // findDrafts(@CurrentUser() user: any) {
-    //     const drafts = this.campaignsService.findDraft(user.userId);
-    //     console.log('drafts', drafts)
-    //     return drafts;
-    // }
-
     @Get('drafts/:id')
     async findDraftById(@Param('id') id: string, @CurrentUser() user: any) {
         console.log('fetching draft', id)

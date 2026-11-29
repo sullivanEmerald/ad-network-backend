@@ -51,7 +51,7 @@ export class CreativeService {
         campaignId: string;
         name: string;
         type: string;
-        src: string | undefined;
+        assetUrl: string | undefined;
         width: number;
         height: number;
         destinationUrl?: string;
@@ -130,9 +130,6 @@ export class CreativeService {
             );
         }
 
-        campaign.status = CampaignStatus.PENDING
-        await campaign.save();
-
         const creative = await this.creativeModel.create({
             campaignId: campaign._id,
             reviveCampaignId: campaign.reviveCampaignId,
@@ -154,7 +151,7 @@ export class CreativeService {
             campaignId: campaign._id.toString(),
             name: creative.name,
             type: creative.type,
-            src: creative.assetUrl,
+            assetUrl: creative.assetUrl,
             width,
             height,
             destinationUrl: creative.destinationUrl,
@@ -220,8 +217,6 @@ export class CreativeService {
         // creative.vastUrl = vastUrl;
         // await creative.save();
 
-        campaign.status = CampaignStatus.PENDING;
-        await campaign.save();
 
         return {
             id: creative._id.toString(),
