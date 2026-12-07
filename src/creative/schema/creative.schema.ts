@@ -107,3 +107,10 @@ export class Creative {
 
 export const CreativeSchema = SchemaFactory.createForClass(Creative);
 
+CreativeSchema.index({
+    campaignId: 1,
+    status: 1,
+    createdAt: -1,
+});
+
+

@@ -62,7 +62,7 @@ export class CampaignReviveReferences {
     advertiserId!: number | null;
 
     @Prop({ type: Number, default: null })
-    campaignId!: number | null;
+    reviveCampaignId!: number | null;
 
     @Prop({ type: Number, default: null })
     agencyId!: number | null;
@@ -232,10 +232,3 @@ CampaignSchema.index({
     createdAt: -1,
 });
 
-/**
- * Campaign names must be unique within an organisation.
- */
-CampaignSchema.index(
-    { advertiser: 1, campaignName: 1 },
-    { unique: true },
-);

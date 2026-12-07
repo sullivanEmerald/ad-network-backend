@@ -13,6 +13,7 @@ import {
 } from './schemas/campaign-zone.link';
 import { TargetingService } from './targeting.service';
 import { CreativeModule } from '../creative/creative.module';
+import { LaunchModule } from './launch/launch.module';
 
 @Module({
     imports: [
@@ -25,6 +26,7 @@ import { CreativeModule } from '../creative/creative.module';
         ReviveModule,
         UsersModule,
         CreativeModule,
+        LaunchModule,
     ],
     controllers: [CampaignsController],
     providers: [CampaignsService, TargetingService],
