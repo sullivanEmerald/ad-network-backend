@@ -33,13 +33,13 @@ export class ImageAdsService {
 
         return buildImageFeedAd({
             bannerId: creative.reviveBannerId,
-            campaignId: creative.reviveCampaignId,
+            campaignId: 3,
             zoneId: this.config.get<number>('revive.imageZoneId')!,
             name: creative.name,
             imageUrl: creative.assetUrl,
             destinationUrl: creative.destinationUrl ?? '',
-            width: creative.width ?? 0,
-            height: creative.height ?? 0,
+            width: 0,
+            height: 0,
             deliveryBase: this.config.get<string>('revive.deliveryBase')!,
         });
     }

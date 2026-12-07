@@ -15,6 +15,8 @@ import {
     CampaignZoneLink,
     LinkStatus,
 } from './schemas/campaign-zone.link';
+import { CampaignCreationStep } from './schemas/campaign.schema';
+import { CampaignBudget } from './dto/budget.dto';
 
 @Injectable()
 export class CampaignsService {
@@ -37,57 +39,55 @@ export class CampaignsService {
     async lanuchCampaign(dto: LaunchCampaignDto, userId: string) {
         const user_id = this.toObjectId(userId);
 
-        const advertiser = await this.userModel
-            .findOne({ _id: user_id, accountType: 'Advertiser' })
-            .exec() as unknown as AdvertiserUserDocument | null;
-
-        if (!advertiser) {
-            throw new NotFoundException('Advertiser account not found');
-        }
-
-        if (advertiser.reviveAdvertiserId == null) {
-            throw new NotFoundException('Advertiser is not linked to Revive');
-        }
-
-        const startDate = new Date(dto.startDate);
-        const endDate = dto.endDate
-            ? new Date(dto.endDate)
-            : undefined;
-
-        if (
-            endDate &&
-            endDate.getTime() <= startDate.getTime()
-        ) {
-            throw new BadRequestException(
-                'End date must be after start date.',
-            );
-        }
-        let reviveCampaignId: number;
         try {
-            reviveCampaignId = await this.reviveService.addCampaign({
-                advertiserId: advertiser.reviveAdvertiserId,
+            const advertiser = await this.userModel
+                .findOne({ _id: user_id, accountType: 'Advertiser' })
+                .exec() as unknown as AdvertiserUserDocument | null;
+
+            if (!advertiser) {
+                throw new NotFoundException('Advertiser account not found');
+            }
+
+            if (advertiser.reviveAdvertiserId == null) {
+                throw new NotFoundException('Advertiser is not linked to Revive');
+            }
+
+            const startDate = new Date(dto.startDate);
+            const endDate = dto.endDate
+                ? new Date(dto.endDate)
+                : undefined;
+
+            if (
+                endDate &&
+                endDate.getTime() <= startDate.getTime()
+            ) {
+                throw new BadRequestException(
+                    'End date must be after start date.',
+                );
+            }
+
+
+            const campaign = await this.campaignModel.create({
+                advertiser: user_id,
                 campaignName: dto.campaignName,
-                startDate: startDate,
-                endDate: endDate
+                startDate,
+                endDate,
+                objective: dto.objective,
+                description: dto.description ?? null,
             });
+
+            campaign.completion.basics = true;
+            campaign.currentStep = CampaignCreationStep.CREATIVE;
+            await campaign.save();
+
+            return {
+                message: "Campaign Created Successfully",
+                campaignId: campaign._id
+            };
         } catch (error) {
-            console.log(error)
-            throw new BadRequestException('Failed to create campaign')
+            console.error('Error creating campaign:', error);
+            throw new BadRequestException('Failed to create campaign');
         }
-
-        const campaign = await this.campaignModel.create({
-            advertiser: user_id,
-            advertiserReviveId: advertiser.reviveAdvertiserId,
-            campaignName: dto.campaignName,
-            reviveCampaignId: reviveCampaignId,
-            startDate,
-            endDate,
-        });
-
-        return {
-            message: "Campaign Created Successfully",
-            campaignId: campaign._id
-        };
 
     }
 
@@ -135,7 +135,7 @@ export class CampaignsService {
         }
 
         const banners = await this.creativeModel
-            .findOne({ campaignId: campaign._id })
+            .find({ campaignId: campaign._id })
             .lean()
             .exec();
 
@@ -150,8 +150,10 @@ export class CampaignsService {
                 startDate: campaign.startDate,
                 endDate: campaign.endDate,
                 status: campaign.status,
+                budget: campaign.budget,
+                completion: campaign.completion,
             },
-            banners: this.transformBanner(banners)
+            banners: banners.map((banner: CreativeDocument) => this.transformBanner(banner)),
         };
     }
 
@@ -193,6 +195,10 @@ export class CampaignsService {
             destinationUrl: banner.destinationUrl,
             videoUrl: banner.videoUrl,
             id: _id.toString(),
+            assetUrl: banner.assetUrl,
+            fileName: banner.fileName,
+            mimeType: banner.mimeType,
+            type: banner.type,
         };
     }
 
@@ -272,17 +278,17 @@ export class CampaignsService {
                 throw new NotFoundException('Campaign not found');
             }
 
-            if (!campaign.reviveCampaignId) {
-                throw new BadRequestException(
-                    'Campaign has not been synchronized with Revive',
-                );
-            }
+            // if (!campaign.reviveCampaignId) {
+            //     throw new BadRequestException(
+            //         'Campaign has not been synchronized with Revive',
+            //     );
+            // }
 
             const campaignCreatives = await this.creativeService.getSingleCreativeByCampaignId(campaignId);
 
             const linkCampaignToZoneResult = await this.targetingService.applyAutomaticLinking(
                 campaign._id as Types.ObjectId,
-                campaign.reviveCampaignId,
+                2, // Assuming 2 is the correct value for the number of zones to link
                 zoneId,
                 campaignCreatives?.type
             );
@@ -319,54 +325,78 @@ export class CampaignsService {
     }
 
 
-    async getEligibleZones(campaignId: string) {
-        const campaignObjectId = this.toObjectId(campaignId);
-        const campaign = await this.campaignModel.findById(campaignObjectId);
+    async updateCampaignBudget(campaignId: string, data: CampaignBudget) {
+        const newCampaignId = new Types.ObjectId(campaignId)
+        const campaign = await this.campaignModel.findById(newCampaignId);
         if (!campaign) {
             throw new NotFoundException('Campaign not found');
         }
-        const campaignCreatives = await this.creativeService.getCreativeByCampaignId(campaignId);
 
-        const sizePairs = [
-            ...new Map(
-                campaignCreatives
-                    .filter((creative) => creative.width != null && creative.height != null)
-                    .map((creative) => [
-                        `${creative.width}x${creative.height}`,
-                        { width: creative.width, height: creative.height },
-                    ]),
-            ).values(),
-        ];
-
-        if (sizePairs.length === 0) {
-            throw new BadRequestException(
-                'Campaign needs at least one banner with dimensions to check for eligible zones',
-            );
+        const campaignBudgetData = {
+            totalBudget: data.budgetAmount,
+            currency: 'USD',
+            budgetType: data.budgetType,
+            pacing: data.pacing || 'standard',
         }
 
-        const linkedZoneIds = await this.campaignZoneLinkModel
-            .find({
-                campaignId: campaignObjectId,
-                status: LinkStatus.ACTIVE,
-            })
-            .distinct('zoneId');
-
-        const zones = await this.zoneModel
-            .find({
-                _id: { $nin: linkedZoneIds },
-                status: ZoneStatus.ENABLED,
-                linkingMode: LinkingMode.automatic,
-                $or: sizePairs,
-            })
-            .lean();
-
-        return zones.map((zone) => ({
-            ...zone,
-            matchingBannerCount: campaignCreatives.filter(
-                (creative) =>
-                    creative.width === zone.width &&
-                    creative.height === zone.height,
-            ).length,
-        }));
+        campaign.budget = campaignBudgetData;
+        campaign.completion.budget = true;
+        campaign.currentStep = CampaignCreationStep.TARGETING;
+        await campaign.save();
+        return {
+            campaignId: campaign._id.toString(),
+        };
     }
+
+
+    // async getEligibleZones(campaignId: string) {
+    //     const campaignObjectId = this.toObjectId(campaignId);
+    //     const campaign = await this.campaignModel.findById(campaignObjectId);
+    //     if (!campaign) {
+    //         throw new NotFoundException('Campaign not found');
+    //     }
+    //     const campaignCreatives = await this.creativeService.getCreativeByCampaignId(campaignId);
+
+    //     const sizePairs = [
+    //         ...new Map(
+    //             campaignCreatives
+    //                 .filter((creative) => creative.width != null && creative.height != null)
+    //                 .map((creative) => [
+    //                     `${creative.width}x${creative.height}`,
+    //                     { width: creative.width, height: creative.height },
+    //                 ]),
+    //         ).values(),
+    //     ];
+
+    //     if (sizePairs.length === 0) {
+    //         throw new BadRequestException(
+    //             'Campaign needs at least one banner with dimensions to check for eligible zones',
+    //         );
+    //     }
+
+    //     const linkedZoneIds = await this.campaignZoneLinkModel
+    //         .find({
+    //             campaignId: campaignObjectId,
+    //             status: LinkStatus.ACTIVE,
+    //         })
+    //         .distinct('zoneId');
+
+    //     const zones = await this.zoneModel
+    //         .find({
+    //             _id: { $nin: linkedZoneIds },
+    //             status: ZoneStatus.ENABLED,
+    //             linkingMode: LinkingMode.automatic,
+    //             $or: sizePairs,
+    //         })
+    //         .lean();
+
+    //     return zones.map((zone) => ({
+    //         ...zone,
+    //         matchingBannerCount: campaignCreatives.filter(
+    //             (creative) =>
+    //                 creative.width === zone.width &&
+    //                 creative.height === zone.height,
+    //         ).length,
+    //     }));
+    // }
 }

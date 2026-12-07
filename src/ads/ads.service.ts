@@ -223,11 +223,9 @@ export class AdsPlacementService {
             advertiserName: 'Custex',
             imageUrl: creative.assetUrl,
             destinationUrl: creative.destinationUrl ?? '',
-            width: creative.width ?? 0,
-            height: creative.height ?? 0,
             tracking: {
                 impression: [
-                    `${deliveryBase}/lg.php?bannerid=${creative.reviveBannerId}&campaignid=${creative.reviveCampaignId}&zoneid=${zone.reviveZoneId}&cb=${cb}`,
+                    `${deliveryBase}/lg.php?bannerid=${creative.reviveBannerId}&campaignid=3&zoneid=${zone.reviveZoneId}&cb=${cb}`,
                 ],
                 start: [],
                 firstQuartile: [],

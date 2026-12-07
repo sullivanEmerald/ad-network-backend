@@ -254,7 +254,7 @@ export class ZoneService {
         }
 
         try {
-            await this.reviveService.linkZoneToBanner(zone.reviveZoneId, creatives.reviveBannerId);
+            await this.reviveService.linkZoneToBanner(zone.reviveZoneId, creatives.reviveBannerId!);
         } catch (error) {
             console.log("Revive Error", error)
             throw new BadRequestException(
@@ -274,7 +274,7 @@ export class ZoneService {
                     creativeId: creatives._id,
                     zoneId: zoneObjectId,
                     publisherId: publisherObjectId,
-                    reviveCampaignId: campaign.reviveCampaignId,
+                    reviveCampaignId: 3,
                     reviveZoneId: zone.reviveZoneId,
                     reviveBannerId: creatives.reviveBannerId,
                     status: LinkedBannerStatus.ACTIVE,
@@ -289,7 +289,7 @@ export class ZoneService {
                 $set: {
                     campaignId: campaignObjectId,
                     zoneId: zoneObjectId,
-                    reviveCampaignId: campaign.reviveCampaignId,
+                    reviveCampaignId: 3,
                     reviveZoneId: zone.reviveZoneId,
                     status: LinkStatus.ACTIVE,
                     initiatedBy: LinkInitiator.PUBLISHER,

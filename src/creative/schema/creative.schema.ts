@@ -33,13 +33,6 @@ export class Creative {
     campaignId!: Types.ObjectId;
 
     @Prop({
-        type: Number,
-        required: true,
-        index: true,
-    })
-    reviveCampaignId!: number;
-
-    @Prop({
         required: true,
         trim: true,
     })
@@ -76,20 +69,13 @@ export class Creative {
     })
     mimeType?: string;
 
-    @Prop()
-    width?: number;
-
-    @Prop()
-    height?: number;
-
-
     @Prop({
         type: Number,
-        required: true,
+        required: false,
         index: true,
-        unique: true,
+        default: null,
     })
-    reviveBannerId!: number;
+    reviveBannerId?: number;
 
     /**
      * Revive storage type.

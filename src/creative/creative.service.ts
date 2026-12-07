@@ -26,6 +26,7 @@ import {
     CampaignStatus,
 } from '../campaigns/schemas/campaign.schema';
 import { ZoneService } from '../zone/zone.service';
+import { CampaignCreationStep } from '../campaigns/schemas/campaign.schema';
 
 @Injectable()
 export class CreativeService {
@@ -49,113 +50,81 @@ export class CreativeService {
     ): Promise<{
         id: string;
         campaignId: string;
-        name: string;
-        type: string;
-        assetUrl: string | undefined;
-        width: number;
-        height: number;
-        destinationUrl?: string;
     }> {
 
-        const isBannerZone = await this.zoneService.isBannerZone(0);
-
-        if (!isBannerZone) {
-            throw new BadRequestException('No feed zone exists. Please create a feed zone first.');
-        }
-
-        if (!file) {
-            throw new BadRequestException('Creative image is required');
-        }
-
-        const campaign = await this.campaignModel.findById(campaignId);
-
-        if (!campaign) {
-            throw new NotFoundException('Campaign not found');
-        }
-
-        if (!campaign.reviveCampaignId) {
-            throw new BadRequestException(
-                'Campaign has not been synchronized with Revive',
-            );
-        }
-
-        const allowedMimeTypes = [
-            'image/jpeg',
-            'image/png',
-            'image/gif',
-            'image/webp',
-        ];
-
-        if (!allowedMimeTypes.includes(file.mimetype)) {
-            throw new BadRequestException(
-                'Only JPEG, PNG, GIF and WebP images are supported',
-            );
-        }
-
-
-        let width: number;
-        let height: number;
         try {
-            const dimensions = imageSize(file.buffer);
-            if (!dimensions.width || !dimensions.height) {
-                throw new Error('Dimensions not found');
+            const isBannerZone = await this.zoneService.isBannerZone(0);
+
+            if (!isBannerZone) {
+                throw new BadRequestException('No feed zone exists. Please create a feed zone first.');
             }
-            width = dimensions.width;
-            height = dimensions.height;
-        } catch (error) {
-            throw new BadRequestException(
-                'Could not determine image dimensions — file may be corrupt',
-            );
-        }
 
-        const uploadedAsset = await this.s3StorageService.uploadImage(file);
-        console.log("uploadedAsset for uploading image", uploadedAsset)
-        let reviveBannerId: number;
+            if (!file) {
+                throw new BadRequestException('Creative image is required');
+            }
 
-        try {
-            reviveBannerId = await this.reviveService.addBanner({
-                campaignId: campaign.reviveCampaignId,
-                bannerName: dto.name,
-                imageUrl: uploadedAsset.url,
-                imageFilename: file.originalname,
-                imageContent: file.buffer,
+            const campaign = await this.campaignModel.findById(campaignId);
+
+            if (!campaign) {
+                throw new NotFoundException('Campaign not found');
+            }
+
+            const allowedMimeTypes = [
+                'image/jpeg',
+                'image/png',
+                'image/gif',
+                'image/webp',
+            ];
+
+            if (!allowedMimeTypes.includes(file.mimetype)) {
+                throw new BadRequestException(
+                    'Only JPEG, PNG, GIF and WebP images are supported',
+                );
+            }
+
+
+            // let width: number;
+            // let height: number;
+            // try {
+            //     const dimensions = imageSize(file.buffer);
+            //     if (!dimensions.width || !dimensions.height) {
+            //         throw new Error('Dimensions not found');
+            //     }
+            //     width = dimensions.width;
+            //     height = dimensions.height;
+            // } catch (error) {
+            //     throw new BadRequestException(
+            //         'Could not determine image dimensions — file may be corrupt',
+            //     );
+            // }
+
+            const uploadedAsset = await this.s3StorageService.uploadImage(file);
+            console.log("uploadedAsset for uploading image", uploadedAsset)
+
+
+            const creative = await this.creativeModel.create({
+                campaignId: campaign._id,
+                name: dto.name,
+                type: CreativeType.IMAGE,
                 destinationUrl: dto.destinationUrl,
-                width,
-                height,
+                fileName: file.originalname,
+                assetUrl: uploadedAsset.url,
+                mimeType: file.mimetype,
+                status: CreativeStatus.ACTIVE,
             });
+
+            campaign.completion.creative = true;
+            campaign.currentStep = CampaignCreationStep.BUDGET;
+            await campaign.save();
+
+            return {
+                id: creative._id.toString(),
+                campaignId: campaign._id.toString(),
+            };
         } catch (error) {
-            await this.s3StorageService.deleteObject(uploadedAsset.key);
-            throw new BadRequestException(
-                'Creative could not be created in the ad server',
-            );
+            console.error("Error creating creative:", error);
+            throw new BadRequestException('Failed to create creative');
         }
-
-        const creative = await this.creativeModel.create({
-            campaignId: campaign._id,
-            reviveCampaignId: campaign.reviveCampaignId,
-            name: dto.name,
-            type: CreativeType.IMAGE,
-            destinationUrl: dto.destinationUrl,
-            fileName: file.originalname,
-            assetUrl: uploadedAsset.url,
-            mimeType: file.mimetype,
-            width: width,
-            height: height,
-            reviveBannerId,
-            reviveStorageType: 'web',
-            status: CreativeStatus.ACTIVE,
-        });
-
-        return {
-            id: creative._id.toString(),
-            campaignId: campaign._id.toString(),
-            name: creative.name,
-            type: creative.type,
-            assetUrl: creative.assetUrl,
-            width,
-            height,
-            destinationUrl: creative.destinationUrl,
-        };
     }
 
     async createInlineVideo(
@@ -163,75 +132,51 @@ export class CreativeService {
         dto: CreateInlineVideoDto,
         video: UploadedVideoFile,
     ) {
-        if (!video) {
-            throw new BadRequestException('Inline video file is required');
-        }
-
-        const allowedMimeTypes = ['video/mp4', 'video/webm', 'video/flv'];
-        if (!allowedMimeTypes.includes(video.mimetype)) {
-            throw new BadRequestException('Only MP4, WebM, and FLV videos are supported');
-        }
-
-        const duration = this.parseDurationSeconds(dto.duration);
-
-        const campaign = await this.campaignModel.findById(campaignId);
-        if (!campaign) {
-            throw new NotFoundException('Campaign not found');
-        }
-        if (!campaign.reviveCampaignId) {
-            throw new BadRequestException('Campaign has not been synchronized with Revive');
-        }
-
-        const uploadedAsset = await this.s3StorageService.uploadVideo(video);
-        console.log("uploadedAsset for uploading inline video", uploadedAsset)
-        let reviveBannerId: number;
         try {
-            reviveBannerId = await this.reviveService.addInlineVideoBanner({
-                campaignId: campaign.reviveCampaignId,
-                bannerName: dto.name,
-                videoUrl: uploadedAsset.url,
+            if (!video) {
+                throw new BadRequestException('Inline video file is required');
+            }
+
+            const allowedMimeTypes = ['video/mp4', 'video/webm', 'video/flv'];
+            if (!allowedMimeTypes.includes(video.mimetype)) {
+                throw new BadRequestException('Only MP4, WebM, and FLV videos are supported');
+            }
+
+            const duration = this.parseDurationSeconds(dto.duration);
+
+            const campaign = await this.campaignModel.findById(campaignId);
+            if (!campaign) {
+                throw new NotFoundException('Campaign not found');
+            }
+
+
+            const uploadedAsset = await this.s3StorageService.uploadVideo(video);
+            console.log("uploadedAsset for uploading inline video", uploadedAsset)
+
+            const creative = await this.creativeModel.create({
+                campaignId: campaign._id,
+                name: dto.name,
+                type: CreativeType.VIDEO,
                 destinationUrl: dto.destinationUrl,
-                duration,
+                fileName: video.originalname,
+                assetUrl: uploadedAsset.url,
+                videoUrl: uploadedAsset.url,
+                mimeType: video.mimetype,
+                reviveStorageType: 'html',
+                status: CreativeStatus.ACTIVE,
+                cta: dto.ctaText,
             });
+
+
+            return {
+                id: creative._id.toString(),
+                campaignId: campaign._id.toString(),
+
+            };
         } catch (error) {
-            await this.s3StorageService.deleteObject(uploadedAsset.key);
-            throw error;
+            console.error("Error creating inline video creative:", error);
+            throw new BadRequestException('Failed to create inline video creative');
         }
-        const creative = await this.creativeModel.create({
-            campaignId: campaign._id,
-            reviveCampaignId: campaign.reviveCampaignId,
-            name: dto.name,
-            type: CreativeType.VIDEO,
-            destinationUrl: dto.destinationUrl,
-            fileName: video.originalname,
-            assetUrl: uploadedAsset.url,
-            videoUrl: uploadedAsset.url,
-            mimeType: video.mimetype,
-            reviveBannerId,
-            reviveStorageType: 'html',
-            status: CreativeStatus.ACTIVE,
-            cta: dto.ctaText,
-        });
-
-        // const vastUrl = `${this.configService.get('APP_URL')}/api/vast/${creative._id.toString()}`;
-        // creative.vastUrl = vastUrl;
-        // await creative.save();
-
-
-        return {
-            id: creative._id.toString(),
-            campaignId: campaign._id.toString(),
-            name: creative.name,
-            type: creative.type,
-            assetUrl: uploadedAsset.url,
-            videoUrl: creative.videoUrl,
-            width: creative.width,
-            height: creative.height,
-            destinationUrl: creative.destinationUrl,
-            reviveBannerId: creative.reviveBannerId,
-            vastUrl: creative.vastUrl,
-            cta: creative.cta,
-        };
     }
 
     async getBanners(campaignId: string) {

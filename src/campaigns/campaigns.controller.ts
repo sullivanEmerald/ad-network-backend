@@ -6,6 +6,7 @@ import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { LaunchCampaignDto } from './dto/campaign.dto';
 import { CreateDraftCampaignDto } from './dto/update-campaign.dto';
 import { Campaign } from './schemas/campaign.schema';
+import { CampaignBudget } from "./dto/budget.dto";
 
 
 @UseGuards(JwtAuthGuard)
@@ -54,10 +55,15 @@ export class CampaignsController {
         return this.campaignsService.storeCampaign(campaignId)
     }
 
-    @Get(':campaignId/eligible-zones')
-    async getEligibleZones(@Param('campaignId') campaignId: string) {
-        const zones = await this.campaignsService.getEligibleZones(campaignId)
-        console.log("Eligible Zones", zones)
-        return zones;
+    @Patch(':campaignId/budget')
+    async updateCampaignBudget(@Param('campaignId') campaignId: string, @Body() dto: CampaignBudget) {
+        return this.campaignsService.updateCampaignBudget(campaignId, dto);
     }
+
+    // @Get(':campaignId/eligible-zones')
+    // async getEligibleZones(@Param('campaignId') campaignId: string) {
+    //     const zones = await this.campaignsService.getEligibleZones(campaignId)
+    //     console.log("Eligible Zones", zones)
+    //     return zones;
+    // }
 }
