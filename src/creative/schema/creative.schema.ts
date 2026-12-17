@@ -77,10 +77,7 @@ export class Creative {
     })
     reviveBannerId?: number;
 
-    /**
-     * Revive storage type.
-     * For our MVP uploaded images use "web".
-     */
+
     @Prop({
         default: 'web',
     })
@@ -98,6 +95,20 @@ export class Creative {
         trim: true,
     })
     vastUrl?: string;
+
+    @Prop({
+        type: Number,
+        required: false,
+        default: null,
+    })
+    width?: number;
+
+    @Prop({
+        type: Number,
+        required: false,
+        default: null,
+    })
+    height?: number;
 
     @Prop({
         trim: true,

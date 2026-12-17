@@ -91,7 +91,7 @@ export class ReviveService implements OnModuleInit {
     }
 
     // CAMPAGINS
-    async addCampaign(dto: { advertiserId: number | null | undefined, campaignName: string, startDate: Date, endDate?: Date | null }) {
+    async addCampaign(dto: { advertiserId: number, campaignName: string, startDate: Date, endDate?: Date | null }) {
         const sessionId = await this.ensureSession()
 
         try {
@@ -154,12 +154,12 @@ export class ReviveService implements OnModuleInit {
     async addBanner(dto: {
         campaignId: number;
         bannerName: string;
-        imageFilename: string;
-        imageContent: Buffer;
+        // imageFilename: string;
+        // imageContent: Buffer;
         destinationUrl: string;
-        imageUrl?: string;
-        width: number,
-        height: number
+        assetUrl: string | undefined;
+        width: number | undefined,
+        height: number | undefined
     }) {
         const sessionId = await this.ensureSession();
         try {
@@ -170,7 +170,7 @@ export class ReviveService implements OnModuleInit {
                     {
                         campaignId: dto.campaignId,
                         bannerName: dto.bannerName,
-                        imageURL: dto.imageUrl,
+                        imageURL: dto.assetUrl,
                         storageType: 'url',
                         url: dto.destinationUrl,
                         weight: 1,
@@ -435,32 +435,10 @@ export class ReviveService implements OnModuleInit {
         );
     }
 
-    // LINKING CAMPAIGN TO BANNERS
-
-    async linkCampaignToZone(zoneId: number, campaignMongoId: Types.ObjectId): Promise<boolean> {
-
-
-        const creatives = await this.creativeModel
-            .find({
-                campaignId: campaignMongoId,
-                reviveBannerId: { $exists: true, $ne: null }
-            })
-            .lean();
-
-        if (!creatives.length) {
-            throw new BadRequestException('No creatives found for the campaign. Cannot be assigned to zones.');
-        }
-
-        const sessionId = await this.ensureSession();
+    async linkCampaignToZone(zoneId: number, campaignId: number): Promise<boolean> {
 
         try {
-            for (const creative of creatives) {
-                await this.callApi<boolean>(
-                    REVIVE_BANNER_METHODS.LINK_BANNER,
-                    [sessionId, zoneId, creative.reviveBannerId],
-                );
-            }
-            return true;
+            return this.linkCampaign(zoneId, campaignId);
         } catch (error) {
             this.logger.error(
                 `Failed to link campaign  to zone ${zoneId}`,

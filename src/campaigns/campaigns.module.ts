@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { CampaignsController } from './campaigns.controller';
 import { CampaignsService } from './campaigns.service';
@@ -26,10 +26,10 @@ import { LaunchModule } from './launch/launch.module';
         ReviveModule,
         UsersModule,
         CreativeModule,
-        LaunchModule,
+        forwardRef(() => LaunchModule),
     ],
     controllers: [CampaignsController],
     providers: [CampaignsService, TargetingService],
-    exports: [TargetingService],
+    exports: [TargetingService, CampaignsService],
 })
 export class CampaignsModule { }

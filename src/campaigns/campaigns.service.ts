@@ -80,6 +80,8 @@ export class CampaignsService {
             campaign.currentStep = CampaignCreationStep.CREATIVE;
             await campaign.save();
 
+            // link campaign to zone if zoneId is provided
+
             return {
                 message: "Campaign Created Successfully",
                 campaignId: campaign._id
@@ -91,6 +93,59 @@ export class CampaignsService {
 
     }
 
+    async getTotalCampaigns(advertiserId: string): Promise<number> {
+        return this.campaignModel
+            .countDocuments({ advertiser: this.toObjectId(advertiserId) })
+            .exec();
+    }
+
+    async getTotalActiveCampaigns(advertiserId: string): Promise<number> {
+        return this.campaignModel
+            .countDocuments({
+                advertiser: this.toObjectId(advertiserId),
+                status: CampaignStatus.ACTIVE,
+            })
+            .exec();
+    }
+
+    async getTotalCompletedCampaigns(advertiserId: string): Promise<number> {
+        return this.campaignModel
+            .countDocuments({
+                advertiser: this.toObjectId(advertiserId),
+                status: CampaignStatus.COMPLETED,
+            })
+            .exec();
+    }
+
+    async getTotalCampaignBudget(advertiserId: string): Promise<number> {
+        const [result] = await this.campaignModel
+            .aggregate<{ totalBudget: number }>([
+                { $match: { advertiser: this.toObjectId(advertiserId) } },
+                {
+                    $group: {
+                        _id: null,
+                        totalBudget: { $sum: { $ifNull: ['$budget.totalBudget', 0] } },
+                    },
+                },
+            ])
+            .exec();
+
+        return result?.totalBudget ?? 0;
+    }
+
+    async getTotalRunningCampaigns(advertiserId: string): Promise<number> {
+        const now = new Date();
+
+        return this.campaignModel
+            .countDocuments({
+                advertiser: this.toObjectId(advertiserId),
+                status: CampaignStatus.ACTIVE,
+                startDate: { $lte: now },
+                $or: [{ endDate: null }, { endDate: { $gte: now } }],
+            })
+            .exec();
+    }
+
     async getCampaigns(userId: string) {
         const advertiserId = this.toObjectId(userId);
 
@@ -100,13 +155,10 @@ export class CampaignsService {
             .lean()
             .exec();
 
-        console.log("campaigns", campaigns)
+        console.log("campaign", campaigns)
 
+        return campaigns.map((campaign) => this.transformCampaign(campaign))
 
-
-        return Promise.all(
-            campaigns.map((campaign) => this.transformCampaign(campaign)),
-        );
     }
 
     async getCampaignById(id: string, userId: string) {
@@ -157,7 +209,7 @@ export class CampaignsService {
         };
     }
 
-    private async transformCampaign(campaign: CampaignDocument | Record<string, any>) {
+    private transformCampaign(campaign: CampaignDocument | Record<string, any>) {
         const { _id, ...campaignData } = campaign as any;
 
         const now = Date.now();
@@ -173,17 +225,18 @@ export class CampaignsService {
             startDate: campaignData.startDate,
             endDate: campaignData.endDate,
             status: campaignData.status,
-            statistics: isRunning || isCompleted
-                ? await this.reviveService.getCampaignStatistics(
-                    campaignData.reviveCampaignId,
-                    campaignData.startDate,
-                    campaignData.endDate || new Date(),
-                )
-                : null,
+            // statistics: isRunning || isCompleted
+            //     ? await this.reviveService.getCampaignStatistics(
+            //         campaignData.reviveCampaignId,
+            //         campaignData.startDate,
+            //         campaignData.endDate || new Date(),
+            //     )
+            //     : null,
             isScheduled: new Date(campaignData.startDate).getTime() > Date.now(),
             isRunning,
             isCompleted,
             id: _id.toString(),
+            budget: campaignData?.budget?.totalBudget ?? null
         };
     }
 
@@ -274,7 +327,8 @@ export class CampaignsService {
         const newCampaignId = new Types.ObjectId(campaignId)
         try {
             const campaign = await this.campaignModel.findById(newCampaignId);
-            if (!campaign) {
+
+            if (!campaign || !campaign.revive.reviveCampaignId) {
                 throw new NotFoundException('Campaign not found');
             }
 
@@ -286,11 +340,9 @@ export class CampaignsService {
 
             const campaignCreatives = await this.creativeService.getSingleCreativeByCampaignId(campaignId);
 
-            const linkCampaignToZoneResult = await this.targetingService.applyAutomaticLinking(
-                campaign._id as Types.ObjectId,
-                2, // Assuming 2 is the correct value for the number of zones to link
-                zoneId,
-                campaignCreatives?.type
+            const linkCampaignToZoneResult = await this.targetingService.linkCampaignToZone(
+                campaign.revive.reviveCampaignId,
+
             );
 
             const { success, message } = linkCampaignToZoneResult;

@@ -26,6 +26,12 @@ export class AdvertisersController {
         return { success: true, advertiser };
     }
 
+    @Get('dashboard-metrics')
+    async getDashboardMetrics(@CurrentUser() user: any) {
+        const advertiser = await this.advertisersService.getAdvertiserDashboardMetrics(user.userId);
+        return { success: true, ...advertiser };
+    }
+
     @Get(':id')
     async findOne(@Param('id') id: string) {
         const advertiser = await this.advertisersService.getAdvertiser(Number(id));

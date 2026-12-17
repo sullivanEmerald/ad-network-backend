@@ -83,20 +83,20 @@ export class CreativeService {
             }
 
 
-            // let width: number;
-            // let height: number;
-            // try {
-            //     const dimensions = imageSize(file.buffer);
-            //     if (!dimensions.width || !dimensions.height) {
-            //         throw new Error('Dimensions not found');
-            //     }
-            //     width = dimensions.width;
-            //     height = dimensions.height;
-            // } catch (error) {
-            //     throw new BadRequestException(
-            //         'Could not determine image dimensions — file may be corrupt',
-            //     );
-            // }
+            let width: number;
+            let height: number;
+            try {
+                const dimensions = imageSize(file.buffer);
+                if (!dimensions.width || !dimensions.height) {
+                    throw new Error('Dimensions not found');
+                }
+                width = dimensions.width;
+                height = dimensions.height;
+            } catch (error) {
+                throw new BadRequestException(
+                    'Could not determine image dimensions — file may be corrupt',
+                );
+            }
 
             const uploadedAsset = await this.s3StorageService.uploadImage(file);
             console.log("uploadedAsset for uploading image", uploadedAsset)
@@ -110,6 +110,8 @@ export class CreativeService {
                 fileName: file.originalname,
                 assetUrl: uploadedAsset.url,
                 mimeType: file.mimetype,
+                width,
+                height,
                 status: CreativeStatus.ACTIVE,
             });
 
@@ -196,6 +198,17 @@ export class CreativeService {
         const id = new Types.ObjectId(campaignId)
         return this.creativeModel.findOne({ campaignId: id }).sort({ createdAt: -1 })
             .lean();
+    }
+
+    async getTotalCreativesByAdvertiserId(advertiserId: string): Promise<number> {
+        const advertiserObjectId = new Types.ObjectId(advertiserId);
+        const campaignIds = await this.campaignModel.distinct('_id', {
+            advertiser: advertiserObjectId,
+        }).exec();
+
+        return this.creativeModel
+            .countDocuments({ campaignId: { $in: campaignIds } })
+            .exec();
     }
 
     private parseDurationSeconds(value: string): number {

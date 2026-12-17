@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { CampaignLaunch, CampaignLaunchSchema } from './schemas/launch.schema';
 import { LaunchService } from './launch.service';
@@ -8,20 +8,23 @@ import { ZoneModule } from '../../zone/zone.module';
 import { ReviveModule } from '../../revive/revive.module';
 import { UsersModule } from '../../users/users.module'
 import { ReviveService } from '../../revive/revive.service';
-import { Advertiser, AdvertiserSchema } from '../../advertisers/schema/advertiser.schema';
+import { TargetingService } from '../targeting.service';
+import { LaunchController } from './launch.controller';
+import { Campaign, CampaignSchema } from '../schemas/campaign.schema';
 
 @Module({
     imports: [
         MongooseModule.forFeature([
             { name: CampaignLaunch.name, schema: CampaignLaunchSchema },
-            { name: Advertiser.name, schema: AdvertiserSchema },
+            { name: Campaign.name, schema: CampaignSchema },
         ]),
         CreativeModule,
-        CampaignsModule,
+        forwardRef(() => CampaignsModule),
         ZoneModule,
         ReviveModule,
         UsersModule
     ],
     providers: [LaunchService, ReviveService],
+    controllers: [LaunchController],
 })
 export class LaunchModule { }

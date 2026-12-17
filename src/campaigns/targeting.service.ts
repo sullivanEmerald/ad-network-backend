@@ -31,40 +31,28 @@ export class TargetingService {
         private readonly configService: ConfigService,
     ) { }
 
-    async applyAutomaticLinking(
-        campaignMongoId: Types.ObjectId,
-        reviveCampaignId: number,
-        zoneId: string | null,
-        creativeType: string | undefined
+    async linkCampaignToZone(
+        campaignId: number,
     ): Promise<{ success: boolean; message: string }> {
         try {
 
-            let zoneId: number | null = null;
+            const bannerZone = await this.zoneModel.findOne({
+                type: 0,
+                status: ZoneStatus.ENABLED,
+            }).lean();
 
-            if (creativeType === 'IMAGE') {
-                const zone = await this.zoneModel.findOne({
-                    type: 0,
-                }).lean();
-
-                if (!zone) {
-                    throw new BadRequestException('Zone not found');
-                }
-                zoneId = zone?.reviveZoneId || null;
-
-            } else {
-                zoneId = Number(this.configService.get<string>('REVIVE_INFEED_ZONE_ID'));
+            if (!bannerZone) {
+                this.logger.error(`No enabled banner zone found`);
+                throw new BadRequestException(`no enabled banner zone found`);
             }
 
+            const zoneId = bannerZone.reviveZoneId;
 
-            if (!zoneId) {
-                throw new BadRequestException('REVIVE_INFEED_ZONE_ID is not configured');
-            }
+            const infeedZone = Number(this.configService.get<string>('REVIVE_INFEED_ZONE_ID'));
 
-            console.log("zone id that being send it this", zoneId)
 
-            const linkCampaign = await this.reviveService.linkCampaignToZone(zoneId, campaignMongoId);
-
-            console.log("link campaign result", linkCampaign)
+            await this.reviveService.linkCampaignToZone(zoneId, campaignId);
+            await this.reviveService.linkCampaignToZone(infeedZone, campaignId);
 
             return {
                 success: true,
@@ -86,7 +74,7 @@ export class TargetingService {
         reviveZoneId: number,
         initiatedBy: LinkInitiator,
     ): Promise<void> {
-        await this.reviveService.linkCampaignToZone(reviveZoneId, campaignMongoId);
+        await this.reviveService.linkCampaignToZone(reviveZoneId, reviveCampaignId);
 
         await this.linkModel.findOneAndUpdate(
             { campaignId: campaignMongoId, zoneId: zoneMongoId },

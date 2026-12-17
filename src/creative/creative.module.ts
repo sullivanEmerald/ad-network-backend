@@ -22,6 +22,6 @@ import { ZoneModule } from '../zone/zone.module';
   ],
   providers: [CreativeService, S3StorageService, VideoMetadataService],
   controllers: [CreativeController],
-  exports: [CreativeService]
+  exports: [CreativeService, MongooseModule]
 })
 export class CreativeModule { }

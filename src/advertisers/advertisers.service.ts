@@ -3,12 +3,16 @@ import { CreateAdvertiserDto } from './dto/create-advertiser.dto';
 import { AdvertisersRepository } from "./advertisers.repositpory";
 import { Types } from 'mongoose';
 import { ReviveService } from '../revive/revive.service';
+import { CampaignsService } from '../campaigns/campaigns.service';
+import { CreativeService } from '../creative/creative.service';
 
 @Injectable()
 export class AdvertisersService {
     constructor(
         private readonly advertisersRepository: AdvertisersRepository,
-        private readonly reviveService: ReviveService
+        private readonly reviveService: ReviveService,
+        private readonly campaignsService: CampaignsService,
+        private readonly creativeService: CreativeService
     ) { }
 
     async createAdvertiser(dto: CreateAdvertiserDto, userId: string) {
@@ -47,5 +51,41 @@ export class AdvertisersService {
             email: advertiser.advertiserEmail,
         } : null;
         return transformedAdvertiser;
+    }
+
+    async getAdvertiserDashboardMetrics(advertiserId: string) {
+        const advertiserObjectId = new Types.ObjectId(advertiserId);
+        const advertiser = await this.advertisersRepository.findById(advertiserObjectId);
+
+        if (!advertiser) {
+            throw new ConflictException('Advertiser not found');
+        }
+        const [
+            totalCampaigns,
+            totalActiveCampaigns,
+            totalCompletedCampaigns,
+            totalCampaignBudget,
+            totalRunningCampaigns,
+            totalCreatives,
+        ] = await Promise.all([
+            this.campaignsService.getTotalCampaigns(advertiserId),
+            this.campaignsService.getTotalActiveCampaigns(advertiserId),
+            this.campaignsService.getTotalCompletedCampaigns(advertiserId),
+            this.campaignsService.getTotalCampaignBudget(advertiserId),
+            this.campaignsService.getTotalRunningCampaigns(advertiserId),
+            this.creativeService.getTotalCreativesByAdvertiserId(advertiserId),
+        ]);
+
+        return {
+            id: advertiser._id.toString(),
+            name: advertiser.advertiserName,
+            email: advertiser.advertiserEmail,
+            totalCampaigns,
+            totalActiveCampaigns,
+            totalCompletedCampaigns,
+            totalCampaignBudget,
+            totalRunningCampaigns,
+            totalCreatives,
+        };
     }
 }
